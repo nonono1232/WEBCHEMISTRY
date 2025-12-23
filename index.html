@@ -1,0 +1,893 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Book, Star, ShoppingBag, Sword, Beaker, 
+  User, Lock, Gift, Home, LogOut, ChevronDown, ChevronRight, 
+  CheckCircle, Play, Zap, Snowflake, Atom, Sparkles, 
+  Edit3, Save, ExternalLink, HelpCircle, Bot, Send, Loader,
+  ArrowRight, FileText
+} from 'lucide-react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot } from 'firebase/firestore';
+
+// --- CẤU HÌNH TÀI KHOẢN MẶC ĐỊNH ---
+const PRESET_ACCOUNTS = {
+  'ttnd-0810': { pass: '123123', stars: 500, name: 'ttnd-0810', level: 'Cơ bản' },
+  'ttnd1-quangnhat': { pass: '121223', stars: 300, name: 'Đậu Quang Nhật', level: 'Trung cấp' },
+  'ttnd1-hagiang': { pass: 'hagiangbuom', stars: 800, name: 'Hà Giang', level: 'Tiền cao cấp' },
+  'ttnd1-myle': { pass: '121222', stars: 800, name: 'My Lê', level: 'Siêu cao cấp' },
+  'ttnd1-minhanh': { pass: '121111', stars: 100, name: 'Minh Anh', level: 'Cơ bản' },
+  'ttnd1-xuannhi': { pass: '12222', stars: 200, name: 'Xuân Nhi', level: 'Cơ bản' },
+  'ttnd1-thanhtra': { pass: '123827', stars: 999, name: 'Thanh Trà', level: 'Cao cấp' },
+};
+
+// --- DỮ LIỆU BÀI HỌC ---
+const LESSON_DATA = [
+  {
+     id: 1,
+    title: "Bài 1: Phản ứng hóa học",
+    sections: [
+      { id: "1.1", title: "Nội dung 1: Biến đổi vật lí", content: "Là quá trình biến đổi từ trạng thái này sang trạng thái khác. Ví dụ: Cây kem tan chảy", image: "https://video.vietjack.com/upload2/quiz_source1/2023/04/blobid0-1681984262.png" },
+      { id: "1.2", title: "Nội dung 2: Biến đổi hóa học", content: "Là biến đổi từ chất này tạo ra chất mới.Ví dụ: Quang hợp cây xanh, hô hấp ở người, đốt cháy nhiên liệu, nung đường thành than, tẩy vải xanh thành màu trắng,…. ", image: "https://icdn.dantri.com.vn/thumb_w/960/2019/08/11/quanghop-1-1565495839987.gif" },
+      { id: "1.3", title: "Nội dung 3: Phản ứng hóa học", content: "Là quá trình biến đổi từ chất này thành chất khác.Dấu hiệu nhận biết: Chất có sự thay đổi: màu sắc, có chất kết tủa ( rắn ) tạo thành, có chất khí tạo thành. Có 2 loại quá trinh: Qúa trình thu nhiệt và quá trình tỏa nhiệt.", image: "https://media.istockphoto.com/id/1299901149/vi/vec-to/ph%E1%BA%A3n-%E1%BB%A9ng-h%C3%B3a-h%E1%BB%8Dc-n%E1%BB%99i-nhi%E1%BB%87t-v%C3%A0-t%E1%BB%8Fa-nhi%E1%BB%87t-hai-ph%E1%BA%A3n-%E1%BB%A9ng-h%C3%B3a-h%E1%BB%8Dc-%C4%91%C6%B0%E1%BB%A3c-t%C3%ACm-th%E1%BA%A5y-trong-t%E1%BB%B1-nhi%C3%AAn.jpg?s=612x612&w=0&k=20&c=bkPfUt3hVPoZXUmavAY-Jrw0h5M_e5NVTJ2-eLYUclw=" }
+    ],
+    quiz: [{ q: "Dấu hiệu nào sau đây KHÔNG phải phản ứng hóa học?", a: ["Màu sắc đổi", "Kết tủa", "Đổi trạng thái đơn thuần", "Chất khí"], correct: 2 }]
+  },
+  {
+    id: 2,
+    title: "Bài 2: Đường",
+    sections: [
+      { id: "2.1", title: "Nội dung 1: Đường Glucose", content: "Hay còn gọi là đường đơn, có công thức hóa học là C6H12O6", image: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ad/Beta-D-Glucose.svg/1200px-Beta-D-Glucose.svg.png" },
+      { id: "2.2", title: "Nội dung 2: Đường Maltose", content: "Hay còn gọi là đường đôi, có công thức là C12H22O11", image: "https://upload.wikimedia.org/wikipedia/commons/6/65/Maltose2.svg" },
+      { id: "2.3", title: "Nội dung 3: Đường Đa", content: "Gồm tinh bột, Cellulose. Cellulose là chất rắn hình sợi, màu trắng không tan trong nước kể cả nước nóng. Tinh bột là hỗn hợp 2 loại polysaccharide: amylose và amylopectin.", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS5BrksOGzZj55M0ePMIhSSAdVttvJpkKJHuQ&s" }
+    ],
+    quiz: [{ q: "Glucose có công thức là?", a: ["C12H22O11", "C6H12O6"], correct: 1 }]
+  },
+  {
+    id: 3,
+    title: "Bài 3: Định luật bảo toàn khối lượng và PTHH",
+    sections: [
+      { id: "3.1", title: "Nội dung 1: Định luật bảo toàn khối lượng", content:"Nội dung: Trong một phản ứng hóa học, tổng khối lượng của các chất sản phẩm bằng tổng khối lượng của các chất tham gia phản ứng.Biểu thức: mA+mB=mC+mD", image: "https://data.vietchem.com.vn/labvietchem/2022/06/dinh-luat-bao-toan-khoi-luong-1.jpg" },
+      { id: "3.2", title: "Nội dung 2: PTHH", content: "Các bước cân bằng: Bước 1: Viết sơ đồ phản ứng. Bước 2: Cân bằng hệ số 2 bên. Bước 3: Viết PTHH. Ý nghĩa: Cho biết chất tham gia, chất sản phẩm và tỉ lệ số nguyên tử hoặc số phân tử giữa các chất trong phản ứng.", image: "https://img.loigiaihay.com/picture/2023/0525/screenshot-14.png" }
+    ],
+    quiz: [{ q: "Tổng khối lượng trước phản ứng bằng sau phản ứng là định luật gì?", a: ["Bảo toàn mol", "Bảo toàn khối lượng"], correct: 1 }]
+  },
+  {
+    id: 4,
+    title: "Bài 4: Mol và tỉ khối chất khí",
+    sections: [
+      { id: "4.1", title: "Nội dung 1: Mol", content: "Mol là lượng chất chứa 6,022 x 10^23 hạt vi mô (nguyên tử hoặc phân tử).", image: "https://i.imgur.com/TwbsmdF.png" },
+      { id: "4.2", title: "Nội dung 2: Tỉ khối chất khí", content: "dA/B = MA / MB. Đối với không khí: dA/KK = MA / 29.", image: "https://images.unsplash.com/photo-1532634922-8fe05f575335?w=800&q=80" }
+    ],
+    quiz: [{ q: "Khối lượng mol trung bình của không khí là?", a: ["29", "18"], correct: 0 }]
+  },
+  {
+    id: 5,
+    title: "Bài 5: Tính theo phương trình hóa học",
+    sections: [
+      { id: "5.1", title: "Nội dung 1: Các bước giải", content: "1. Viết PTHH\n2. Tính mol chất đã biết\n3. Tìm mol chất cần tìm theo PTHH\n4. Tính khối lượng/thể tích."},
+      { id: "5.2", title: "Nội dung 2: Bài toán chất dư", content: "Tính tỉ lệ T = n / hệ số. T chất nào nhỏ hơn thì chất đó phản ứng hết."}
+    ],
+    quiz: [{ q: "Khi tính sản phẩm ta dựa vào chất nào?", a: ["Chất dư", "Chất hết"], correct: 1 }]
+  },
+  {
+    id: 6,
+    title: "Bài 6: Dung dịch và nồng độ",
+    sections: [
+      { id: "6.1", title: "Nội dung 1: Khái niệm", content: "Dung dịch là hỗn hợp đồng nhất giữa dung môi và chất tan. Nhũ tương: hỗn hợp lỏng-lỏng không tan. Huyền phù: hạt rắn lơ lửng trong lỏng." },
+      { id: "6.2", title: "Nội dung 2: Nồng độ", content: "C% = (mct/mdd)*100. CM = n/V.", image: "https://images.unsplash.com/photo-1576086213369-97a306d36557?w=800&q=80" }
+    ],
+    quiz: [{ q: "Công thức nồng độ mol?", a: ["CM=n/V", "C%=m/V"], correct: 0 }]
+  },
+  {
+    id: 7,
+    title: "Bài 7: Tốc độ phản ứng và chất xúc tác",
+    sections: [
+      { id: "7.1", title: "Khái niệm", content: "Đặc trưng cho sự nhanh hay chậm của phản ứng.", image: "https://vietjack.com/khoa-hoc-tu-nhien-8-kn/images/ly-thuyet-bai-7-toc-do-phan-ung-va-chat-xuc-tac.PNG" },
+      { id: "7.2", title: "Yếu tố ảnh hưởng", content: "Nồng độ, nhiệt độ, diện tích tiếp xúc, chất xúc tác." }
+    ],
+    quiz: [{ q: "Chất xúc tác làm gì?", a: ["Giảm tốc độ", "Tăng tốc độ"], correct: 1 }]
+  },
+  {
+    id: 8,
+    title: "Bài 8: Acid",
+    sections: [
+      { id: "8.1", title: "Nội dung 1: Khái niệm", content: "Là hợp chất có H liên kết gốc acid. Tan tạo ion H+. Làm quỳ tím hóa đỏ. Tác dụng với kim loại giải phóng Hydrogen.", image: "https://file.hstatic.net/200000863759/file/8.1_-_vanminh.com.vn_-_dung_dich_axit_a4b1b4eb83ca402e88ce9bf8e740a461.jpg" },
+      { id: "8.2", title: "Nội dung 2: Acid thông dụng", content: "HCl, H2SO4, CH3COOH (Giấm ăn 2-5%)." }
+    ],
+    quiz: [{ q: "Quỳ tím gặp Acid hóa màu gì?", a: ["Xanh", "Đỏ"], correct: 1 }]
+  },
+  {
+    id: 9,
+    title: "Bài 9: Base - Thang pH",
+    sections: [
+      { id: "9.1", title: "Nội dung 1: Base", content: "Hợp chất kim loại + nhóm -OH. Làm quỳ tím hóa xanh. Làm phenolphtalein hóa hồng.", image: "https://dongachem.vn/upload/Images/TIN%20T%E1%BB%A8C%20TH%E1%BA%A2O/thang%20102023/bazo-la-gi-5.jpg" },
+      { id: "9.2", title: "Nội dung 2: Thang pH", content: "pH < 7: Acid. pH = 7: Trung tính. pH > 7: Base.", image: "https://vietjack.com/cong-thuc/images/thang-ph-cua-dung-dich-cho-biet-dieu-gi.PNG" }
+    ],
+    quiz: [{ q: "pH = 12 là môi trường?", a: ["Acid", "Base"], correct: 1 }]
+  },
+  {
+    id: 10,
+    title: "Bài 10: Oxide",
+    sections: [
+      { id: "10.1", title: "Khái niệm", content: "Hợp chất của oxygen với 1 nguyên tố khác.",  },
+      { id: "10.2", title: "Phân loại", content: "Oxide acid, oxide base, oxide lưỡng tính, oxide trung tính.", }
+    ],
+    quiz: [{ q: "CO2 là loại oxide nào?", a: ["Base", "Acid"], correct: 1 }]
+  },
+  {
+    id: 11,
+    title: "Bài 11: Muối",
+    sections: [
+      { id: "11.1", title: "Khái niệm", content: "Muối là hợp chất được tạo thành từ sự thay thế ion H+ trong acid bằng ion kim loại hoặc ion ammonium.", image: "https://images2.thanhnien.vn/528068263637045248/2023/8/28/muoi-16932187907351719118981.jpeg" },
+      { id: "11.2", title: "Tính chất hóa học", content: "1. Tác dụng kim loại\n2. Tác dụng acid\n3. Tác dụng base\n4. Tác dụng muối khác." }
+    ],
+    quiz: [{ q: "NaCl là muối gì?", a: ["Muối ăn", "Muối nổ"], correct: 0 }]
+  },
+  {
+    id: 12,
+    title: "Bài 12: Phân bón hóa học",
+    sections: [
+      { id: "12.1", title: "Phân bón đơn", content: "Phân Đạm (N), Phân Lân (P), Phân Kali (K).", image: "https://i.khoahoc.vn/data/image/2023/10/06/phan-bon.jpg" },
+      { id: "12.2", title: "Phân bón kép & Vi lượng", content: "Phân NPK chứa 3 nguyên tố chính. Phân vi lượng cung cấp các nguyên tố cần thiết nhưng với lượng cực nhỏ.", image: "https://cdn.vungoi.vn/vungoi/1531301655182_nhu_cau_thuc_vat.PNG" }
+    ],
+    quiz: [{ q: "NPK là phân gì?", a: ["Phân đơn", "Phân kép"], correct: 1 }]
+  }
+];
+
+// --- 30 NGUYÊN TỐ ĐẦU TIÊN ---
+const PERIODIC_DATA = [
+  { z: 1, sym: 'H', name: 'Hydrogen', mass: 1.008 },  { z: 2, sym: 'He', name: 'Helium', mass: 4.002 },
+  { z: 3, sym: 'Li', name: 'Lithium', mass: 6.941 },  { z: 4, sym: 'Be', name: 'Beryllium', mass: 9.012 },
+  { z: 5, sym: 'B', name: 'Boron', mass: 10.811 },  { z: 6, sym: 'C', name: 'Carbon', mass: 12.011 },
+  { z: 7, sym: 'N', name: 'Nitrogen', mass: 14.007 },  { z: 8, sym: 'O', name: 'Oxygen', mass: 15.999 },
+  { z: 9, sym: 'F', name: 'Fluorine', mass: 18.998 },  { z: 10, sym: 'Ne', name: 'Neon', mass: 20.179 },
+  { z: 11, sym: 'Na', name: 'Sodium', mass: 22.989 },  { z: 12, sym: 'Mg', name: 'Magnesium', mass: 24.305 },
+  { z: 13, sym: 'Al', name: 'Aluminium', mass: 26.981 },  { z: 14, sym: 'Si', name: 'Silicon', mass: 28.085 },
+  { z: 15, sym: 'P', name: 'Phosphorus', mass: 30.973 },  { z: 16, sym: 'S', name: 'Sulfur', mass: 32.06 },
+  { z: 17, sym: 'Cl', name: 'Chlorine', mass: 35.45 },  { z: 18, sym: 'Ar', name: 'Argon', mass: 39.948 },
+  { z: 19, sym: 'K', name: 'Potassium', mass: 39.098 },  { z: 20, sym: 'Ca', name: 'Calcium', mass: 40.078 },
+  { z: 21, sym: 'Sc', name: 'Scandium', mass: 44.956 },  { z: 22, sym: 'Ti', name: 'Titanium', mass: 47.867 },
+  { z: 23, sym: 'V', name: 'Vanadium', mass: 50.942 },  { z: 24, sym: 'Cr', name: 'Chromium', mass: 51.996 },
+  { z: 25, sym: 'Mn', name: 'Manganese', mass: 54.938 },  { z: 26, sym: 'Fe', name: 'Iron', mass: 55.845 },
+  { z: 27, sym: 'Co', name: 'Cobalt', mass: 58.933 },  { z: 28, sym: 'Ni', name: 'Nickel', mass: 58.693 },
+  { z: 29, sym: 'Cu', name: 'Copper', mass: 63.546 },  { z: 30, sym: 'Zn', name: 'Zinc', mass: 65.38 },
+];
+
+
+const AVATARS = [
+  { id: 1, name: "Santa Dora", url: "https://i.pinimg.com/736x/b2/6a/6e/b26a6e26e310f16b75f18720b08919c4.jpg" },
+  { id: 2, name: "Reindeer Dora", url: "https://i.pinimg.com/1200x/d5/ad/ba/d5adbafeb6b251681c50767c238bd000.jpg" },
+  { id: 3, name: "Snowman Dora", url: "https://i.pinimg.com/1200x/a2/85/d6/a285d67f258952eefb3ec9e24e173f3a.jpg" },
+  { id: 4, name: "Elf Dora", url: "https://i.pinimg.com/736x/89/dd/0c/89dd0ccd3f17e48828f568cc10599a06.jpg" },
+  { id: 5, name: "Winter Student", url: "https://i.pinimg.com/1200x/e5/f7/2d/e5f72d1fbdfe13880e7ee11d63182aec.jpg" },
+  { id: 6, name: "New Year Dora", url: "https://i.pinimg.com/736x/9d/ba/48/9dba4879e03dfe8ac286d51c06ce5f63.jpg" },
+  { id: 7, name: "New Year Dora", url: "https://i.pinimg.com/736x/c1/2e/a4/c12ea4794d91d1969d866b0c6d0ff9cb.jpg" },
+  { id: 8, name: "New Year Dora", url: "https://i.pinimg.com/736x/e9/8d/f6/e98df6108a1df853a3cad946130e8c06.jpg" },
+  { id: 9, name: "New Year Dora", url: "https://i.pinimg.com/736x/40/8b/2c/408b2cc2de331a0d943009c4e3b128f4.jpg" },
+];
+
+
+// --- FIREBASE INIT ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+const App = () => {
+  const [showLanding, setShowLanding] = useState(true);
+  const [user, setUser] = useState(null); 
+  const [fbUser, setFbUser] = useState(null);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [view, setView] = useState('home');
+  const [selectedLesson, setSelectedLesson] = useState(null);
+  const [currentTime, setCurrentTime] = useState(new Date());
+  const [modal, setModal] = useState({ show: false, title: '', message: '', type: 'info', onConfirm: null });
+  const [couponInput, setCouponInput] = useState('');
+  const [activeDiscount, setActiveDiscount] = useState(null); 
+  const [activeQuiz, setActiveQuiz] = useState(null);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLog, setChatLog] = useState([{ role: 'ai', text: 'Chào mừng bạn trở lại với HH Universe 2025! Mình có thể giúp gì cho bạn?' }]);
+  const [isAiLoading, setIsAiLoading] = useState(false);
+  
+  // Profile Editing State
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [tempName, setTempName] = useState('');
+
+  const chatEndRef = useRef(null);
+  const ARENA_START_DATE = new Date('2025-12-23T00:00:00');
+
+  // --- AUTH & SYNC ---
+  useEffect(() => {
+    const initAuth = async () => {
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (u) => setFbUser(u));
+    return () => unsubscribe();
+  }, []);
+
+  // Sync data from/to Cloud based on fbUser
+  useEffect(() => {
+    if (!fbUser) return;
+    
+    // Strict path: users/{userId}/data/profile
+    const userDocRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'data', 'profile');
+
+    // Subscribe to changes
+    const unsubscribe = onSnapshot(userDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+            const data = docSnap.data();
+            // Only update local state if we aren't in the middle of a "login" transition that manually set it
+            // Actually, we should trust the cloud data if it exists.
+            // But if user is null (not logged in screen), we just wait.
+            // If user is set (logged in), we update to keep sync.
+            if (user && data.username === user.username) {
+                 setUser(prev => ({...prev, ...data}));
+            }
+        }
+    }, (error) => {
+        console.error("Sync error:", error);
+    });
+
+    return () => unsubscribe();
+  }, [fbUser, user?.username]); // Re-run if fbUser changes or username changes (login)
+
+  // Save to cloud whenever 'user' state changes (and is logged in)
+  useEffect(() => {
+      if (!fbUser || !user) return;
+      const save = async () => {
+          try {
+              const userDocRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'data', 'profile');
+              await setDoc(userDocRef, user, { merge: true });
+          } catch (e) {
+              console.error("Save error", e);
+          }
+      };
+      save();
+  }, [user, fbUser]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatLog, isAiLoading]);
+
+  // --- GEMINI API ---
+  const callGemini = async (prompt, systemPrompt) => {
+    const apiKey = ""; 
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+    
+    const payload = {
+      contents: [{ parts: [{ text: prompt }] }],
+      systemInstruction: { parts: [{ text: systemPrompt }] }
+    };
+    
+    try {
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await response.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || "Xin lỗi, tôi đang bận.";
+    } catch (error) { return "Lỗi kết nối AI."; }
+  };
+
+  // --- ACTIONS ---
+  const showNotify = (title, message, type = 'info') => {
+    setModal({ show: true, title, message, type, onConfirm: null });
+  };
+
+  const showConfirm = (title, message, onConfirm) => {
+    setModal({ show: true, title, message, type: 'confirm', onConfirm });
+  };
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    if (!fbUser) return showNotify("Lỗi mạng", "Chưa kết nối đến máy chủ. Vui lòng đợi...");
+
+    const preset = PRESET_ACCOUNTS[username];
+    if (preset && password === preset.pass) {
+        // 1. Check if we already have cloud data for this FB User
+        const userDocRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'data', 'profile');
+        const docSnap = await getDoc(userDocRef);
+
+        let finalUser;
+
+        if (docSnap.exists() && docSnap.data().username === username) {
+            // Restore existing progress
+            finalUser = docSnap.data();
+        } else {
+            // Initialize new user from preset
+            finalUser = {
+                username: username,
+                name: preset.name,
+                stars: preset.stars,
+                level: preset.level,
+                accountType: 'free',
+                avatar: AVATARS[0].url,
+                completedSections: [],
+                completedLessons: [],
+                purchasedCoupons: [],
+            };
+        }
+        
+        setUser(finalUser);
+        setView('home');
+        setTempName(finalUser.name);
+    } else {
+      showNotify("Lỗi đăng nhập", "Tài khoản hoặc mật khẩu không chính xác!", "error");
+    }
+  };
+
+  const checkArenaStatus = (idx) => {
+    const start = new Date(ARENA_START_DATE.getTime() + idx * 2 * 86400000);
+    const end = new Date(start.getTime() + 2 * 86400000); 
+    if (currentTime < start) return 'locked'; 
+    if (currentTime >= end) return 'expired'; 
+    return 'open';
+  };
+
+  const handleArenaClick = (idx) => {
+    const status = checkArenaStatus(idx);
+    if (status === 'locked') showNotify("Chưa mở", "Vòng thi này chưa đến ngày.");
+    else if (status === 'expired') showNotify("Hết hạn", "Vòng thi đã kết thúc.");
+    else {
+      if (idx === 0) window.open("https://azota.vn/de-thi/kus4is", "_blank");
+      else showNotify("Sắp ra mắt", "Hệ thống đang chuẩn bị nội dung cho vòng này.");
+    }
+  };
+
+  const buyCouponTicket = (type) => {
+    const price = type === 'premium_40' ? 111 : 100;
+    const code = type === 'premium_40' ? 'PremiumDoraUnivese121q12q' : 'Vip18hsduzh';
+    
+    if (user.purchasedCoupons.some(c => c.code === code)) return showNotify("Đã có", "Bạn đã sở hữu mã này rồi.");
+    
+    if (user.stars >= price) {
+      showConfirm("Mua vé", `Bạn muốn dùng ${price} sao để mua vé giảm giá?`, () => {
+        setUser(prev => ({ ...prev, stars: prev.stars - price, purchasedCoupons: [...prev.purchasedCoupons, { type, code }] }));
+        setModal({ show: false, title: '', message: '', type: 'info', onConfirm: null });
+        setTimeout(() => showNotify("Thành công", "Mã đã được lưu vào 'Hàng đã mua'."), 300);
+      });
+    } else showNotify("Thiếu sao", "Bạn không đủ sao để mua.");
+  };
+
+  const applyCoupon = () => {
+    if (couponInput === 'PremiumDoraUnivese121q12q') { setActiveDiscount('premium'); showNotify("Xác nhận", "Áp dụng mã Premium thành công (-40%)!"); }
+    else if (couponInput === 'Vip18hsduzh') { setActiveDiscount('vip'); showNotify("Xác nhận", "Áp dụng mã VIP thành công (-30%)!"); }
+    else { showNotify("Thất bại", "Mã ưu đãi không hợp lệ."); setActiveDiscount(null); }
+  };
+
+  const buyCourse = (type) => {
+    let price = type === 'premium' ? 500 : 200;
+    if (type === 'premium' && activeDiscount === 'premium') price = Math.round(price * 0.6);
+    if (type === 'vip' && activeDiscount === 'vip') price = Math.round(price * 0.7);
+    
+    if (user.accountType === type || (user.accountType === 'premium' && type === 'vip')) {
+        return showNotify("Thông báo", "Bạn đã sở hữu gói dịch vụ này hoặc cao cấp hơn.");
+    }
+
+    if (user.stars >= price) {
+      showConfirm("Mua khóa học", `Nâng cấp ${type.toUpperCase()} với ${price} sao?`, () => {
+        setUser(prev => ({ ...prev, stars: prev.stars - price, accountType: type }));
+        setActiveDiscount(null); setCouponInput(''); setModal({ show: false, title: '', message: '', type: 'info', onConfirm: null });
+        setTimeout(() => showNotify("Chúc mừng", "Tài khoản của bạn đã được nâng cấp thành công!"), 300);
+      });
+    } else showNotify("Thiếu sao", "Bạn không đủ sao.");
+  };
+
+  const unlockSection = (lId, sId) => {
+    if (user.completedSections.includes(sId)) return;
+    const newS = [...user.completedSections, sId];
+    let newStars = user.stars + 6;
+    let newL = [...user.completedLessons];
+    const lesson = LESSON_DATA.find(l => l.id === lId);
+    
+    // Check if all sections in this lesson are completed
+    if (lesson.sections.every(s => newS.includes(s.id)) && !user.completedLessons.includes(lId)) {
+      newStars += 36; newL.push(lId); showNotify("Xuất sắc", "Bạn đã hoàn thành toàn bộ bài học! +36 sao.");
+    } else showNotify("Tuyệt vời", "Đã mở khóa kiến thức mới! +6 sao.");
+    
+    setUser(prev => ({ ...prev, stars: newStars, completedSections: newS, completedLessons: newL }));
+  };
+
+  const handleChat = async () => {
+    if (!chatInput.trim()) return;
+    const input = chatInput; setChatInput('');
+    setChatLog(prev => [...prev, { role: 'user', text: input }]);
+    setIsAiLoading(true);
+
+    const systemPrompt = `BẠN LÀ TRỢ LÝ AI ĐA NĂNG CỦA HÓA HỌC UNIVERSE. Hôm nay là ${currentTime.toLocaleDateString('vi-VN')}, năm 2025. 
+    QUY TẮC PHẢN HỒI: TRẢ LỜI CỰC KỲ NGẮN GỌN, ĐÚNG TRỌNG TÂM. Không chào hỏi rườm rà. Trả lời được mọi chủ đề, đặc biệt là Hóa học. 
+    Phong cách: Thân thiện, thông minh, đôi khi hài hước.`;
+
+    try {
+        const responseText = await callGemini(input, systemPrompt);
+        setChatLog(prev => [...prev, { role: 'ai', text: responseText }]);
+    } catch (err) {
+        setChatLog(prev => [...prev, { role: 'ai', text: "Lỗi kết nối. Vui lòng thử lại sau." }]);
+    } finally {
+        setIsAiLoading(false);
+    }
+  };
+
+  // --- UI COMPONENTS ---
+  const ModalUI = () => (
+    modal.show && (
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+        <div className="bg-white rounded-[2.5rem] p-10 max-w-sm w-full border-4 border-red-500 shadow-2xl animate-in zoom-in duration-200">
+           <h3 className="text-2xl font-black text-red-600 mb-2 uppercase">{modal.title}</h3>
+           <p className="text-slate-600 mb-8 font-bold leading-relaxed">{modal.message}</p>
+           <div className="flex gap-4">
+              {modal.type === 'confirm' ? (
+                <>
+                  <button onClick={() => setModal({ show: false, title: '', message: '', type: 'info', onConfirm: null })} className="flex-1 py-4 bg-slate-100 rounded-2xl font-black hover:bg-slate-200">Hủy</button>
+                  <button onClick={modal.onConfirm} className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-black shadow-lg hover:bg-red-700">Đồng ý</button>
+                </>
+              ) : <button onClick={() => setModal({ show: false, title: '', message: '', type: 'info', onConfirm: null })} className="w-full py-4 bg-red-600 text-white rounded-2xl font-black shadow-lg hover:bg-red-700">OK</button>}
+           </div>
+        </div>
+      </div>
+    )
+  );
+
+  const SnowEffect = () => (
+    <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+      {[...Array(30)].map((_, i) => (
+        <div key={i} className="absolute text-blue-100 opacity-40 animate-bounce" style={{
+          left: `${Math.random()*100}vw`, top: `${Math.random()*100}vh`, fontSize: `${Math.random()*20+10}px`,
+          animationDuration: `${Math.random()*3 + 2}s`
+        }}>❄</div>
+      ))}
+    </div>
+  );
+
+  const DashboardCard = ({ icon, title, desc, count, onClick }) => (
+    <div onClick={onClick} className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-xl hover:shadow-2xl cursor-pointer transition-all hover:-translate-y-3 group uppercase tracking-widest relative overflow-hidden">
+       <div className="absolute top-0 right-0 p-8 opacity-5 transform translate-x-4 -translate-y-4">{icon}</div>
+       <div className="flex items-center justify-between mb-10 relative z-10"><div className="p-5 bg-slate-50 rounded-[2rem] group-hover:scale-110 transition-transform shadow-inner">{icon}</div><div className="bg-red-50 text-red-600 px-6 py-2 rounded-full font-black text-sm border-2 border-red-100 tracking-widest uppercase">{count}</div></div>
+       <h3 className="font-black text-3xl text-slate-800 mb-3 uppercase tracking-tighter relative z-10">{title}</h3>
+       <p className="text-slate-400 font-bold text-lg leading-tight uppercase tracking-tighter relative z-10">{desc}</p>
+    </div>
+  );
+
+  // --- RENDER VIEWS ---
+
+  if (showLanding) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-red-600 to-red-800 flex flex-col items-center justify-center relative font-sans text-white p-6 text-center">
+        <SnowEffect />
+        <div className="relative z-10 animate-in fade-in zoom-in duration-1000">
+          <div className="w-40 h-40 bg-white/20 backdrop-blur-md rounded-full flex items-center justify-center mx-auto mb-10 shadow-2xl border-4 border-white/10">
+             <Atom size={100} className="text-white animate-spin-slow" />
+          </div>
+          <h1 className="text-6xl md:text-8xl font-black mb-6 drop-shadow-lg tracking-tighter uppercase">Hóa Học Universe</h1>
+          <p className="text-2xl md:text-3xl font-bold mb-12 text-red-100 tracking-widest uppercase border-b-4 border-white/30 pb-4 inline-block">Nền tảng học Hóa 4.0</p>
+          <p className="max-w-2xl mx-auto text-lg md:text-xl font-medium mb-16 opacity-90 leading-relaxed">
+              Khám phá thế giới khoa học đầy màu sắc cùng trợ lý AI thông minh, đấu trường kịch tính và kho tàng kiến thức bất tận.
+              <br/>Giáng sinh 2025 - Học tập không giới hạn.
+          </p>
+          <button 
+            onClick={() => setShowLanding(false)}
+            className="group relative px-12 py-6 bg-white text-red-600 font-black text-2xl rounded-[3rem] shadow-[0_20px_50px_rgba(0,0,0,0.3)] hover:scale-105 transition-all flex items-center gap-4 mx-auto uppercase tracking-wider"
+          >
+            Tham gia ngay <ArrowRight className="group-hover:translate-x-2 transition-transform" size={32} strokeWidth={3} />
+          </button>
+        </div>
+        <div className="absolute bottom-10 text-white/50 text-sm font-bold uppercase tracking-[0.3em]">Powered by Gemini 2.5 Flash & Firebase Cloud</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-red-600 flex items-center justify-center p-4 relative">
+        <SnowEffect />
+        <ModalUI />
+        <div className="bg-white p-12 rounded-[3rem] shadow-2xl max-w-sm w-full relative z-10 text-center border-8 border-green-600/20">
+           <Snowflake size={48} className="text-green-600 mx-auto mb-6 animate-spin-slow"/>
+           <h1 className="text-3xl font-black text-red-600 mb-8 uppercase tracking-tighter">HH Universe<br/><span className="text-xs text-green-700">CHRISTMAS PORTAL 2025</span></h1>
+           <form onSubmit={handleLogin} className="space-y-6">
+              <input type="text" value={username} onChange={e=>setUsername(e.target.value)} placeholder="Tài khoản" className="w-full p-5 border-2 border-slate-100 rounded-2xl font-black outline-none focus:border-red-500 transition-colors text-slate-700"/>
+              <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Mật khẩu" className="w-full p-5 border-2 border-slate-100 rounded-2xl font-black outline-none focus:border-red-500 transition-colors text-slate-700"/>
+              <button className="w-full bg-red-600 text-white font-black py-5 rounded-3xl shadow-xl hover:bg-red-700 transition-all active:scale-95">ĐĂNG NHẬP</button>
+           </form>
+           <button onClick={() => setShowLanding(true)} className="mt-6 text-slate-400 font-bold text-xs uppercase hover:text-red-500 underline">Quay lại trang chủ</button>
+           <div className="mt-4 text-[10px] text-slate-400 font-bold uppercase italic">Secure Cloud Sync Enabled</div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- MAIN APP LAYOUT ---
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans flex relative overflow-hidden">
+      <SnowEffect />
+      <ModalUI />
+      
+      {/* SIDEBAR */}
+      <aside className="w-20 md:w-72 bg-white border-r border-slate-100 flex flex-col z-20 shadow-sm transition-all duration-300 h-screen sticky top-0">
+         <div className="p-8 flex flex-col items-center border-b border-slate-50">
+            <div className="w-20 h-20 rounded-full border-4 border-red-500 p-1 mb-4 shadow-md overflow-hidden bg-white">
+               <img src={user.avatar} className="w-full h-full rounded-full object-cover" alt="User" />
+            </div>
+            <div className="hidden md:block text-center w-full">
+               <div className="font-black text-xl text-slate-800 uppercase tracking-tighter truncate w-full px-2">{user.name}</div>
+               <div className="text-[10px] text-red-600 uppercase font-black bg-red-50 px-3 py-1 rounded-full mt-2 border border-red-100 tracking-widest inline-block">{user.level}</div>
+            </div>
+         </div>
+         <nav className="flex-1 p-4 space-y-2 overflow-y-auto custom-scrollbar">
+            {[
+               {id: 'home', icon: <Home/>, label: 'Trang chủ'},
+               {id: 'lessons', icon: <Book/>, label: 'Bài học'},
+               {id: 'arena', icon: <Sword/>, label: 'Đấu trường'},
+               {id: 'shop', icon: <ShoppingBag/>, label: 'Cửa hàng'},
+               {id: 'periodic', icon: <Beaker/>, label: 'Nguyên tố'},
+               {id: 'ai', icon: <Zap/>, label: 'AI Vip'},
+               {id: 'profile', icon: <User/>, label: 'Hồ sơ'},
+            ].map(item => (
+               <button key={item.id} onClick={()=>{setView(item.id); setSelectedLesson(null);}} 
+                  className={`w-full flex items-center gap-4 p-4 rounded-2xl font-black transition-all ${view===item.id ? 'bg-red-600 text-white shadow-xl shadow-red-200' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'}`}>
+                  <div className={view===item.id ? "animate-bounce-subtle" : ""}>{item.icon}</div> 
+                  <span className="hidden md:block">{item.label}</span>
+               </button>
+            ))}
+         </nav>
+         <div className="p-4 border-t border-slate-50">
+            <button onClick={()=>{setUser(null); setFbUser(null); window.location.reload();}} className="w-full flex items-center gap-2 p-3 text-red-400 hover:text-red-600 font-bold hover:bg-red-50 rounded-xl transition-colors">
+                <LogOut size={20}/> <span className="hidden md:block">Đăng xuất</span>
+            </button>
+         </div>
+      </aside>
+
+      {/* CONTENT AREA */}
+      <main className="flex-1 overflow-y-auto p-4 md:p-10 relative scroll-smooth h-screen">
+         {/* HEADER */}
+         <div className="flex justify-between items-center mb-10 bg-white/80 backdrop-blur-md p-6 rounded-3xl border border-white sticky top-0 z-30 shadow-sm transition-all">
+            <div className="flex items-center gap-4">
+               <div className="p-3 bg-red-600 rounded-2xl shadow-lg"><Snowflake className="text-white animate-spin-slow" size={24}/></div>
+               <div><h1 className="font-black text-xl text-slate-800 leading-none">HH UNIVERSE</h1><span className="text-[10px] font-black text-red-500 uppercase tracking-widest">Education 2025</span></div>
+            </div>
+            <div className="flex items-center gap-6">
+               <div className="text-right hidden sm:block font-mono font-black text-xl text-slate-700">{currentTime.toLocaleTimeString('vi-VN')}</div>
+               <div className="bg-yellow-50 text-yellow-600 px-6 py-3 rounded-2xl font-black border-2 border-yellow-100 flex items-center gap-3 shadow-sm">
+                  <Star fill="currentColor" size={24} className="text-yellow-500"/> <span className="text-xl">{user.stars}</span>
+               </div>
+            </div>
+         </div>
+
+         <div className="max-w-[1600px] w-full mx-auto animate-in fade-in duration-500 pb-20">
+            {/* HOME VIEW */}
+            {view === 'home' && (
+              <div className="space-y-10">
+                 <div className="bg-gradient-to-r from-red-600 to-pink-600 text-white p-12 rounded-[3rem] shadow-2xl relative overflow-hidden group">
+                    <div className="relative z-10 max-w-2xl">
+                       <h2 className="text-4xl md:text-6xl font-black mb-6 leading-tight uppercase tracking-tighter">Hello, {user.name}!<br/>Giáng sinh vui vẻ 🎄</h2>
+                       <p className="text-white/80 text-xl font-bold mb-8 italic">Nền tảng học Hóa 2025. Dữ liệu được bảo toàn vĩnh viễn trên đám mây.</p>
+                       <button onClick={()=>setView('lessons')} className="bg-white text-red-600 px-10 py-5 rounded-[2rem] font-black text-xl shadow-xl hover:scale-105 transition-transform flex items-center gap-3 uppercase">BẮT ĐẦU HỌC <Play fill="currentColor"/></button>
+                    </div>
+                    <Snowflake size={300} className="absolute -right-20 -bottom-20 opacity-10 animate-spin-slow group-hover:opacity-20 transition-opacity"/>
+                 </div>
+                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <DashboardCard onClick={()=>setView('lessons')} icon={<Book size={44} className="text-blue-500"/>} title="Bài Học" desc="12 bài học chi tiết." count={`${user.completedLessons.length}/12`} />
+                    <DashboardCard onClick={()=>setView('arena')} icon={<Sword size={44} className="text-purple-500"/>} title="Đấu Trường" desc="Vòng 1 mở 23/12." count="12 Vòng" />
+                    <DashboardCard onClick={()=>setView('shop')} icon={<ShoppingBag size={44} className="text-red-500"/>} title="Cửa Hàng" desc="Mua sắm ưu đãi." count="Store" />
+                 </div>
+              </div>
+            )}
+            
+            {/* LESSONS VIEW */}
+            {view === 'lessons' && (
+              selectedLesson ? (
+                <div className="space-y-10 animate-in slide-in-from-right duration-300">
+                  <button onClick={()=>{setSelectedLesson(null); setActiveQuiz(null);}} className="flex items-center gap-3 text-slate-500 font-black hover:text-red-600 transition-colors uppercase tracking-widest text-sm bg-white px-6 py-3 rounded-full shadow-sm w-fit"><ChevronDown className="rotate-90"/> Quay lại danh sách</button>
+                  {!activeQuiz ? (
+                    <div className="bg-white p-6 md:p-12 rounded-[3.5rem] border border-slate-100 shadow-2xl">
+                        <h2 className="text-3xl md:text-4xl font-black text-slate-800 mb-12 border-b-4 border-slate-50 pb-8 uppercase">{selectedLesson.title}</h2>
+                        <div className="space-y-16">
+                        {selectedLesson.sections.map(sec => (
+                            <div key={sec.id} className="space-y-8">
+                            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                                <h3 className="text-2xl md:text-3xl font-black text-red-600 flex items-center gap-4"><Zap className="text-yellow-400" fill="currentColor"/> {sec.title}</h3>
+                                {user.completedSections.includes(sec.id) ? (
+                                    <span className="bg-green-50 text-green-600 px-6 py-3 rounded-full font-black text-xs border border-green-200 uppercase tracking-widest flex items-center gap-2"><CheckCircle size={18}/> Đã học xong</span>
+                                ) : (
+                                    <button onClick={()=>unlockSection(selectedLesson.id, sec.id)} className="bg-green-600 hover:bg-green-700 text-white px-8 py-4 rounded-[1.5rem] font-black shadow-xl active:scale-95 transition-all uppercase tracking-tighter flex items-center gap-2"><Star size={20} fill="currentColor" className="text-yellow-300"/> +6 SAO</button>
+                                )}
+                            </div>
+                            <div className="text-slate-600 text-xl md:text-2xl leading-relaxed whitespace-pre-line font-medium bg-slate-50 p-10 rounded-[3rem] border border-slate-100 shadow-inner">
+                                {sec.content}
+                            </div>
+                            {sec.image && (
+                              <div className="mt-8 w-full bg-slate-100 rounded-[2.5rem] overflow-hidden border-4 border-white shadow-lg flex justify-center items-center aspect-video p-6 relative group">
+                                <div className="absolute inset-0 bg-slate-200 animate-pulse -z-10"></div>
+                                <img src={sec.image} className="max-w-full h-full object-contain rounded-xl z-10 transition-transform group-hover:scale-105" alt="Minh họa" onError={(e)=>{e.target.onerror=null; e.target.src="https://via.placeholder.com/800x450?text=Image+Error"}} />
+                              </div>
+                            )}
+                            </div>
+                        ))}
+                        </div>
+                        <div className="mt-16 pt-10 border-t-4 border-slate-50 flex justify-center">
+                            <button onClick={()=>setActiveQuiz(selectedLesson.quiz)} className="bg-slate-900 text-white px-12 py-6 rounded-[2rem] font-black text-xl hover:bg-black shadow-2xl uppercase tracking-tighter transition-transform hover:-translate-y-1">Làm bài tập ôn tập</button>
+                        </div>
+                    </div>
+                  ) : (
+                    <div className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-2xl text-center animate-in zoom-in duration-300">
+                        <h2 className="text-3xl font-black mb-10 text-indigo-700 uppercase tracking-widest"><HelpCircle size={40} className="inline mr-2"/> Bài tập ôn tập</h2>
+                        <div className="space-y-12 text-left">
+                            {activeQuiz.length > 0 ? activeQuiz.map((q, idx) => (
+                                <div key={idx} className="bg-slate-50 p-8 rounded-[2.5rem] border-2 border-slate-100">
+                                    <h3 className="text-xl font-bold mb-6 text-slate-800">Câu {idx+1}: {q.q}</h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {q.a.map((ans, aIdx) => (
+                                            <button key={aIdx} onClick={()=>showNotify(aIdx===q.correct?"Chính xác!":"Sai rồi", aIdx===q.correct?"Bạn rất thông minh! +0 Sao (đang phát triển)":"Hãy đọc lại lý thuyết nhé.", aIdx===q.correct?'success':'error')} 
+                                            className="p-6 bg-white rounded-2xl border-2 border-slate-100 hover:border-indigo-500 hover:bg-indigo-50 font-bold text-left transition-all active:scale-95">{ans}</button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )) : <div className="text-slate-400 font-bold text-xl">Bài này chưa có câu hỏi trắc nghiệm.</div>}
+                        </div>
+                        <button onClick={()=>setActiveQuiz(null)} className="mt-10 text-slate-400 font-bold underline hover:text-red-500 uppercase">Kết thúc bài tập</button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-8">
+                   <h2 className="text-3xl font-black mb-8 flex items-center gap-5 text-slate-800 uppercase tracking-widest"><Book className="text-blue-600" size={48}/> CHƯƠNG TRÌNH 2025</h2>
+                   <div className="grid gap-6">
+                      {LESSON_DATA.map(lesson => {
+                        const isL = user.accountType === 'free' && lesson.id > 1; // Free users only see lesson 1
+                        const isC = user.completedLessons.includes(lesson.id);
+                        return (
+                          <div key={lesson.id} onClick={()=>!isL && setSelectedLesson(lesson)} 
+                             className={`p-8 md:p-10 rounded-[2.5rem] border-4 transition-all flex justify-between items-center group relative overflow-hidden
+                             ${isL ? 'bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed' : 'bg-white border-white shadow-xl hover:border-red-500 cursor-pointer'}`}>
+                             {isL && <div className="absolute inset-0 bg-white/10 z-10 cursor-not-allowed"></div>}
+                             <div className="flex items-center gap-6 md:gap-10">
+                                <div className={`w-16 h-16 md:w-20 md:h-20 rounded-3xl flex items-center justify-center font-black text-2xl md:text-3xl shadow-sm transition-all group-hover:rotate-6 shrink-0
+                                   ${isC ? 'bg-green-100 text-green-600' : isL ? 'bg-slate-300 text-slate-500' : 'bg-red-50 text-red-600'}`}>
+                                   {isC ? <CheckCircle size={32} md:size={40}/> : lesson.id}
+                                </div>
+                                <div className="font-black text-lg md:text-2xl text-slate-800 uppercase tracking-tighter">{lesson.title}</div>
+                             </div>
+                             {isL ? <Lock size={32} className="text-slate-400"/> : <ChevronRight className="text-slate-200 group-hover:text-red-500 group-hover:translate-x-3 transition-all" size={40}/>}
+                          </div>
+                        );
+                      })}
+                   </div>
+                </div>
+              )
+            )}
+
+            {/* SHOP VIEW */}
+            {view === 'shop' && (
+              <div className="space-y-10 uppercase tracking-tighter animate-in fade-in slide-in-from-bottom-4">
+                  <div className="bg-white p-8 md:p-12 rounded-[4rem] border border-slate-100 shadow-2xl">
+                    <h2 className="text-4xl font-black mb-12 text-red-600 flex items-center gap-5 uppercase tracking-tighter"><ShoppingBag size={50}/> CỬA HÀNG VẬT PHẨM</h2>
+                    <div className="flex flex-col md:flex-row gap-6 mb-16 bg-slate-50 p-8 rounded-3xl shadow-inner tracking-normal">
+                        <input type="text" value={couponInput} onChange={e=>setCouponInput(e.target.value)} placeholder="Nhập mã ưu đãi..." className="flex-1 p-6 bg-white border-4 border-slate-200 rounded-[2rem] font-black font-mono uppercase text-2xl outline-none focus:border-red-500 shadow-sm transition-all placeholder:text-slate-300"/>
+                        <button onClick={applyCoupon} className="bg-slate-900 hover:bg-black text-white px-12 py-6 rounded-[2rem] font-black text-xl shadow-xl uppercase active:scale-95 transition-transform">Áp dụng</button>
+                    </div>
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-12 tracking-normal uppercase">
+                        <div className="p-12 border-4 border-slate-50 rounded-[3.5rem] bg-white hover:border-red-500 transition-all flex flex-col items-center text-center shadow-lg group">
+                            <div className="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center mb-8"><User size={50}/></div>
+                            <h3 className="text-4xl font-black">Gói VIP</h3>
+                            <p className="text-slate-500 font-bold mb-10 text-lg uppercase tracking-widest mt-4">Full bài học + AI Chat súc tích.</p>
+                            <div className="text-6xl font-black text-yellow-500 mb-12 flex items-center gap-3 justify-center">{activeDiscount === 'vip' ? <><span className="text-3xl text-slate-300 line-through mr-2">200</span> 140 <Star fill="currentColor" size={50}/></> : <>200 <Star fill="currentColor" size={50}/></>}</div>
+                            <button onClick={()=>buyCourse('vip', 200)} className="w-full bg-red-600 hover:bg-red-700 text-white font-black py-6 rounded-[2rem] text-2xl shadow-xl tracking-tighter uppercase transition-colors">Nâng cấp VIP</button>
+                        </div>
+                        <div className="p-12 border-4 border-indigo-100 rounded-[3.5rem] bg-indigo-50/40 flex flex-col items-center text-center shadow-xl group relative overflow-hidden">
+                            <div className="absolute top-8 right-8 bg-yellow-400 text-indigo-900 font-black px-5 py-2 rounded-2xl text-xs uppercase shadow-md tracking-widest animate-pulse">Best Choice</div>
+                            <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center mb-8 group-hover:scale-110 transition-transform shadow-md"><Sparkles size={50} className="text-indigo-600"/></div>
+                            <h3 className="text-4xl font-black text-indigo-700 uppercase">Gói PREMIUM</h3>
+                            <p className="text-indigo-500 font-bold mb-10 text-lg uppercase tracking-widest mt-4">Full bài học + Real Gemini 2.5.</p>
+                            <div className="text-6xl font-black text-yellow-500 mb-12 flex items-center gap-3 justify-center">{activeDiscount === 'premium' ? <><span className="text-3xl text-indigo-300 line-through mr-2">500</span> 300 <Star fill="currentColor" size={50}/></> : <>500 <Star fill="currentColor" size={50}/></>}</div>
+                            <button onClick={()=>buyCourse('premium', 500)} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-6 rounded-[2rem] text-2xl shadow-xl tracking-tighter uppercase transition-colors">Mua Premium</button>
+                        </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                    <div className="bg-white p-12 rounded-[4rem] border shadow-xl">
+                        <h3 className="text-2xl font-black mb-10 text-red-600 uppercase tracking-tighter flex items-center gap-4"><Gift/> VÉ GIẢM GIÁ</h3>
+                        <div className="space-y-6">
+                            <div className="p-8 bg-red-50 rounded-[2.5rem] flex justify-between items-center border-2 border-red-100 shadow-sm hover:border-red-300 transition-colors">
+                                <div><div className="font-black text-xl text-red-700">PREMIUM -40%</div><div className="text-sm font-bold text-red-400 mt-2 tracking-widest uppercase">111 <Star size={12} fill="currentColor" className="inline"/></div></div>
+                                <button onClick={()=>buyCouponTicket('premium_40')} className="bg-red-600 text-white px-10 py-4 rounded-[1.5rem] font-black text-lg shadow-lg active:scale-95 uppercase">Mua</button>
+                            </div>
+                            <div className="p-8 bg-blue-50 rounded-[2.5rem] flex justify-between items-center border-2 border-blue-100 shadow-sm hover:border-blue-300 transition-colors">
+                                <div><div className="font-black text-xl text-blue-700">VIP -30%</div><div className="text-sm font-bold text-blue-400 mt-2 tracking-widest uppercase">100 <Star size={12} fill="currentColor" className="inline"/></div></div>
+                                <button onClick={()=>buyCouponTicket('vip_30')} className="bg-blue-600 text-white px-10 py-4 rounded-[1.5rem] font-black text-lg shadow-lg active:scale-95 uppercase">Mua</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="bg-slate-50 p-12 rounded-[4rem] border-4 border-white border-dashed shadow-inner uppercase tracking-widest relative overflow-hidden">
+                        <h3 className="text-2xl font-black text-slate-500 uppercase mb-10 tracking-tighter z-10 relative">HÀNG ĐÃ MUA</h3>
+                        {user.purchasedCoupons.length === 0 ? 
+                            <div className="flex flex-col items-center justify-center py-10 opacity-20"><Bot size={60} className="mb-6"/><p className="font-black text-lg tracking-widest text-center">Trống</p></div> : 
+                            <div className="space-y-6 relative z-10 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
+                                {user.purchasedCoupons.map((c, i) => (
+                                    <div key={i} className="bg-white p-6 rounded-[2.5rem] border border-slate-200 flex flex-col shadow-md animate-in slide-in-from-bottom-2">
+                                        <span className="text-[10px] font-black text-slate-400 uppercase mb-2 uppercase tracking-[0.2em]">{c.type === 'premium_40' ? 'Premium 40%' : 'VIP 30%'}</span>
+                                        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+                                            <span className="font-mono font-black text-green-600 bg-green-50 px-5 py-3 rounded-2xl border-2 border-green-100 text-lg md:text-xl select-all tracking-tighter w-full text-center sm:text-left truncate">{c.code}</span>
+                                            <button onClick={()=>setCouponInput(c.code)} className="text-xs font-black text-indigo-600 hover:underline shrink-0 px-4 py-2 bg-indigo-50 rounded-xl">COPY</button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        }
+                    </div>
+                  </div>
+              </div>
+            )}
+            
+            {/* ARENA VIEW */}
+            {view === 'arena' && (
+              <div className="flex flex-col xl:flex-row gap-12 animate-in fade-in slide-in-from-right-4">
+                  <div className="w-full xl:w-96 bg-gradient-to-br from-purple-700 to-indigo-900 p-12 rounded-[4rem] text-white shadow-2xl h-fit border-t-[14px] border-yellow-400 text-center relative overflow-hidden uppercase tracking-widest shrink-0">
+                      <Gift size={100} className="mx-auto mb-8 animate-bounce text-yellow-300 drop-shadow-2xl"/>
+                      <h3 className="text-3xl font-black mb-6 uppercase tracking-tighter">QUÀ NOEL</h3>
+                      <p className="text-indigo-200 text-lg font-bold mb-10 opacity-90 leading-relaxed uppercase tracking-widest">Hoàn thành thi đấu để mở kho quà.</p>
+                      <div className="bg-black/30 backdrop-blur-md p-8 rounded-[2.5rem] border border-white/10 font-mono font-black text-sm tracking-widest shadow-inner">
+                        {checkArenaStatus(5) === 'expired' ? '🎁 SẴN SÀNG NHẬN' : '🔒 KHÓA (SAU V6)'}
+                      </div>
+                      <Snowflake className="absolute top-10 left-10 text-white/20 animate-spin-slow" size={60}/>
+                  </div>
+                  <div className="flex-1 uppercase tracking-widest">
+                      <h2 className="text-4xl font-black mb-12 flex flex-wrap items-center gap-6 text-slate-800 uppercase tracking-tighter">ĐẤU TRƯỜNG HÓA HỌC <span className="text-sm bg-red-100 text-red-600 px-6 py-2 rounded-full font-black border-2 border-red-200 uppercase whitespace-nowrap">2025 EDITION</span></h2>
+                      <div className="grid grid-cols-2 lg:grid-cols-3 gap-6 md:gap-10 tracking-normal">
+                        {[...Array(12)].map((_, i) => { 
+                            const s = checkArenaStatus(i); 
+                            const dateStr = new Date(ARENA_START_DATE.getTime() + i*2*86400000).toLocaleDateString('vi-VN', {day: '2-digit', month: '2-digit'}); 
+                            return ( 
+                                <div key={i} onClick={()=>handleArenaClick(i)} className={`h-56 rounded-[3.5rem] border-4 flex flex-col items-center justify-center cursor-pointer transition-all relative group 
+                                    ${s==='open' ? 'bg-white border-green-500 scale-105 shadow-2xl' : s==='expired' ? 'bg-slate-100 opacity-50 grayscale' : 'bg-white border-slate-100 hover:shadow-xl'}`}>
+                                    <span className={`font-black text-4xl md:text-5xl mb-3 ${s==='open' ? 'text-green-600' : 'text-slate-800'}`}>VÒNG {i+1}</span>
+                                    <span className={`text-sm font-black px-5 py-2 rounded-full border ${s==='open' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>{dateStr}</span>
+                                    {s === 'locked' && <div className="absolute inset-0 bg-slate-50/70 backdrop-blur-[3px] rounded-[3.5rem] flex items-center justify-center"><Lock className="text-slate-400" size={50}/></div>}
+                                    {s === 'open' && <div className="absolute top-8 right-8 w-6 h-6 bg-green-500 rounded-full animate-ping"></div>}
+                                </div> 
+                            ); 
+                        })}
+                      </div>
+                  </div>
+              </div>
+            )}
+
+            {/* PERIODIC TABLE VIEW */}
+            {view === 'periodic' && (
+              <div className="bg-white p-6 md:p-12 rounded-[4rem] border shadow-2xl uppercase tracking-[0.2em] animate-in zoom-in duration-300">
+                  <h2 className="text-2xl md:text-3xl font-black mb-16 text-indigo-700 text-center uppercase tracking-[0.3em] flex flex-col md:flex-row items-center justify-center gap-6"><Beaker size={44}/> BẢNG TUẦN HOÀN 20 NGUYÊN TỐ</h2>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6 md:gap-10">
+                    {PERIODIC_DATA.map(el => ( 
+                        <div key={el.z} className="p-6 md:p-10 border-4 border-slate-50 rounded-[3rem] bg-white hover:border-indigo-500 hover:shadow-2xl transition-all cursor-pointer group text-center flex flex-col items-center">
+                            <div className="text-[10px] text-slate-400 font-black mb-6 uppercase tracking-widest tracking-normal">SỐ HIỆU: {el.z}</div>
+                            <div className="text-5xl md:text-6xl font-black text-indigo-600 mb-6 group-hover:scale-125 transition-transform">{el.sym}</div>
+                            <div className="text-lg md:text-xl font-black text-slate-800 mb-3 uppercase tracking-tighter truncate w-full">{el.name}</div>
+                            <div className="text-[10px] font-bold text-slate-400 bg-slate-50 px-4 py-2 rounded-full border border-slate-100 uppercase tracking-widest">NTK: {el.mass}</div>
+                        </div> 
+                    ))}
+                  </div>
+              </div>
+            )}
+
+            {/* PROFILE VIEW */}
+            {view === 'profile' && (
+              <div className="bg-white p-8 md:p-12 rounded-[4rem] border shadow-2xl space-y-16 uppercase tracking-widest animate-in fade-in slide-in-from-left-4">
+                  <h2 className="text-4xl font-black text-slate-800 flex items-center gap-6 uppercase tracking-tighter"><User className="text-red-600" size={50}/> HỒ SƠ HỌC VIÊN</h2>
+                  <div className="flex flex-col xl:flex-row gap-20 items-center xl:items-start">
+                      <div className="bg-slate-50 p-12 rounded-[5rem] border-4 border-white shadow-inner text-center w-full xl:w-auto shrink-0">
+                          <div className="w-56 h-56 mx-auto rounded-full border-[10px] border-white shadow-2xl overflow-hidden mb-10 relative bg-white">
+                              <img src={user.avatar} className="w-full h-full object-cover" alt="Avatar" />
+                          </div>
+                          <h3 className="font-black text-slate-400 text-[10px] uppercase mb-8">Thay Avatar Noel</h3>
+                          <div className="grid grid-cols-3 gap-6 tracking-normal justify-items-center">
+                              {AVATARS.map(a => ( 
+                                  <img key={a.id} src={a.url} onClick={()=>setUser(p=>({...p, avatar: a.url}))} className={`w-16 h-16 rounded-full cursor-pointer border-4 transition-all hover:scale-110 ${user.avatar===a.url?'border-red-500 scale-110 shadow-red-200':'border-white bg-white'}`} alt={a.name}/> 
+                              ))}
+                          </div>
+                      </div>
+                      <div className="flex-1 w-full space-y-12">
+                          <div className="bg-white p-12 rounded-[3rem] border-4 shadow-sm">
+                              <label className="text-xs font-black text-slate-400 block mb-4 tracking-[0.3em] uppercase">Tên hiển thị</label>
+                              <div className="flex flex-col md:flex-row items-start md:items-center gap-8 tracking-normal">
+                                  {isEditingName ? ( 
+                                      <div className="flex w-full gap-4">
+                                        <input type="text" value={tempName} onChange={e=>setTempName(e.target.value)} className="flex-1 p-6 bg-slate-50 border-4 border-red-100 rounded-[2rem] font-black outline-none focus:border-red-500 text-2xl uppercase" />
+                                        <button onClick={()=>{setUser(p=>({...p, name: tempName})); setIsEditingName(false)}} className="bg-green-600 text-white p-6 rounded-3xl shadow-xl hover:bg-green-700 transition-all uppercase"><Save size={32}/></button>
+                                      </div> 
+                                  ) : ( 
+                                      <>
+                                        <span className="text-4xl md:text-5xl font-black text-slate-800 uppercase tracking-tighter truncate">{user.name}</span>
+                                        <button onClick={()=>{setTempName(user.name); setIsEditingName(true)}} className="text-red-500 hover:bg-red-50 p-4 rounded-[1.5rem] transition-colors border-2 border-transparent hover:border-red-100 shadow-sm uppercase"><Edit3 size={32}/></button>
+                                      </> 
+                                  )}
+                              </div>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 tracking-tighter uppercase">
+                              <div className="bg-slate-50 p-12 rounded-[3rem] border-2 border-white shadow-sm text-center">
+                                  <div className="text-xs font-black text-slate-400 mb-4 tracking-widest uppercase">Cấp Độ</div>
+                                  <div className="text-4xl font-black text-indigo-600 uppercase">{user.level}</div>
+                              </div>
+                              <div className="bg-slate-50 p-12 rounded-[3rem] border-2 border-white shadow-sm text-center">
+                                  <div className="text-xs font-black text-slate-400 mb-4 tracking-widest uppercase">Member</div>
+                                  <div className={`text-4xl font-black uppercase ${user.accountType === 'free' ? 'text-slate-600' : 'text-red-600'}`}>{user.accountType}</div>
+                              </div>
+                          </div>
+                          <div className="bg-blue-600 p-12 rounded-[3.5rem] text-white flex flex-col md:flex-row justify-between items-center shadow-2xl tracking-tighter uppercase relative overflow-hidden group">
+                              <div className="absolute top-0 right-0 p-10 opacity-10"><FileText size={150}/></div>
+                              <div className="flex items-center gap-8 mb-6 md:mb-0 relative z-10">
+                                  <FileText size={60} className="opacity-80"/>
+                                  <div className="font-black text-3xl uppercase tracking-tighter leading-none uppercase">TÀI LIỆU DRIVE</div>
+                              </div>
+                              <a href="https://drive.google.com/drive/u/0/folders/1TRgmsFgv29LiN8jqbfiHfEOMPS43NTf5" target="_blank" rel="noreferrer" className="bg-white text-blue-600 px-12 py-5 rounded-[2rem] font-black text-xl shadow-xl hover:scale-105 transition-transform flex items-center gap-3 uppercase relative z-10">XEM NGAY <ExternalLink size={24}/></a>
+                          </div>
+                      </div>
+                  </div>
+              </div>
+            )}
+
+            {/* AI CHAT VIEW */}
+            {view === 'ai' && (
+              <div className="h-[80vh] flex flex-col bg-white rounded-[3rem] border-4 border-slate-100 shadow-2xl overflow-hidden uppercase tracking-widest animate-in zoom-in duration-300">
+                  <div className="bg-slate-900 text-white p-8 md:p-10 flex flex-col md:flex-row justify-between items-center shadow-xl gap-4">
+                      <div className="flex items-center gap-4">
+                          <Sparkles size={40} className="text-yellow-400"/>
+                          <div>
+                              <span className="text-3xl font-black tracking-tighter block leading-none tracking-normal">TRỢ LÝ AI 2025</span>
+                              <span className="text-xs text-slate-400 uppercase font-bold tracking-[0.2em]">
+                                  {user.accountType === 'premium' ? 'Gemini Pro Enabled' : user.accountType === 'vip' ? 'Basic Mode' : 'Locked'}
+                              </span>
+                          </div>
+                      </div>
+                      {user.accountType === 'premium' ? ( <span className="bg-indigo-600 text-[10px] font-black px-8 py-3 rounded-full uppercase border-2 border-indigo-400 shadow-lg flex items-center gap-2 animate-pulse tracking-widest"><Bot size={16}/> Gemini Pro</span> ) : user.accountType === 'vip' ? ( <span className="bg-green-600 text-[10px] font-black px-8 py-3 rounded-full uppercase border-2 border-green-400 shadow-lg flex items-center gap-2 tracking-widest uppercase">VIP Basic</span> ) : ( <span className="bg-red-600 text-[10px] font-black px-8 py-3 rounded-full uppercase border-2 border-red-500 flex items-center gap-3 shadow-lg tracking-widest uppercase"><Lock size={16}/> Locked</span> )}
+                  </div>
+                  <div className="flex-1 p-6 md:p-10 overflow-y-auto bg-slate-50/50 space-y-6 scroll-smooth tracking-normal custom-scrollbar">
+                      {user.accountType === 'free' ? ( 
+                          <div className="flex flex-col items-center justify-center h-full text-slate-400 opacity-50">
+                              <Lock size={80} className="mb-6"/>
+                              <p className="text-2xl font-black uppercase tracking-[0.2em] text-center">Chỉ dành cho thành viên VIP/Premium</p>
+                          </div> 
+                      ) : ( 
+                          <> 
+                              {chatLog.map((m, i) => ( 
+                                  <div key={i} className={`flex ${m.role==='user'?'justify-end':'justify-start'} animate-in fade-in slide-in-from-bottom-2`}> 
+                                      <div className={`max-w-[85%] md:max-w-[70%] p-6 rounded-[2rem] text-lg font-bold shadow-sm leading-relaxed whitespace-pre-wrap ${m.role==='user'?'bg-indigo-600 text-white rounded-br-none shadow-indigo-200':'bg-white border-2 border-slate-100 text-slate-700 rounded-tl-none tracking-normal normal-case'}`}> 
+                                          {m.text} 
+                                      </div> 
+                                  </div> 
+                              ))} 
+                              {isAiLoading && ( 
+                                  <div className="flex justify-start animate-in fade-in"> 
+                                      <div className="bg-white p-6 rounded-[2rem] rounded-tl-none border-2 border-slate-100 shadow-sm flex items-center gap-3">
+                                          <Loader className="animate-spin text-indigo-600" size={24} /> 
+                                          <span className="text-slate-500 font-bold text-sm uppercase tracking-widest">Đang suy nghĩ...</span>
+                                      </div> 
+                                  </div> 
+                              )} 
+                              <div ref={chatEndRef} /> 
+                          </> 
+                      )}
+                  </div>
+                  <div className="p-6 md:p-8 bg-white border-t-4 border-slate-50 flex gap-4 md:gap-6">
+                      <input type="text" value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyPress={e => e.key === 'Enter' && handleChat()} disabled={user.accountType === 'free' || isAiLoading} placeholder={user.accountType === 'free' ? "Vui lòng nâng cấp VIP/Premium..." : "Hỏi bất kỳ điều gì..."} className="flex-1 p-6 bg-slate-50 border-4 border-slate-100 rounded-[3rem] font-black text-xl outline-none focus:border-red-500 disabled:bg-slate-100 disabled:text-slate-400 transition-all shadow-inner uppercase tracking-tighter placeholder:text-slate-300" />
+                      <button onClick={handleChat} disabled={user.accountType === 'free' || !chatInput.trim() || isAiLoading} className={`px-10 md:px-12 rounded-[3rem] shadow-2xl transition-all active:scale-95 flex items-center justify-center ${user.accountType === 'free' || isAiLoading ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-red-600 text-white hover:bg-red-700 shadow-red-200'}`}>
+                          <Send size={30} fill="currentColor"/>
+                      </button>
+                  </div>
+              </div>
+            )}
+         </div>
+      </main>
+    </div>
+  );
+};
+
+export default App;
